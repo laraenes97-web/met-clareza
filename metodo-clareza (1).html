@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Método Clareza</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#F7F2EA;font-family:'DM Sans',sans-serif;min-height:100vh;}
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:#C4D4C0;border-radius:99px;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+input,textarea,select{font-family:'DM Sans',sans-serif;}
+button{cursor:pointer;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef}=React;
+
+const C={
+  bege:"#F7F2EA",begeCard:"#FDFAF4",begeDeep:"#EDE5D0",
+  sage:"#8A9E85",sageDark:"#6B7E67",sageLight:"#C4D4C0",sagePale:"#EAF0E8",
+  marrom:"#7D5A3C",marromLight:"#A67C5B",marromDeep:"#4A3222",
+  text:"#3A2E26",textMid:"#6B5A4A",textLight:"#9A8A7A",
+  white:"#FDFAF5",gold:"#C9A84C",goldPale:"#F7F0DC",
+};
+
+function useLS(key,init){
+  const[v,setV]=useState(()=>{try{const s=localStorage.getItem(key);return s?JSON.parse(s):init;}catch{return init;}});
+  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(v));}catch{}},[key,v]);
+  return[v,setV];
+}
+
+const todayStr=()=>new Date().toISOString().split("T")[0];
+const WD=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+
+// ── SHARED ──────────────────────────────────────────────────────────────────
+const Card=({children,style={},onClick})=>(
+  <div onClick={onClick} style={{background:C.begeCard,border:`1px solid ${C.begeDeep}`,borderRadius:20,padding:24,...style,cursor:onClick?"pointer":"default",transition:"box-shadow 0.2s,transform 0.2s"}}
+    onMouseEnter={e=>{if(onClick){e.currentTarget.style.boxShadow="0 8px 32px rgba(125,90,60,0.10)";e.currentTarget.style.transform="translateY(-2px)";}}}
+    onMouseLeave={e=>{if(onClick){e.currentTarget.style.boxShadow="none";e.currentTarget.style.transform="none";}}}
+  >{children}</div>
+);
+
+const Btn=({children,onClick,variant="primary",style={},disabled=false})=>{
+  const v={
+    primary:{background:`linear-gradient(135deg,${C.marrom},${C.marromLight})`,color:"white",border:"none"},
+    sage:{background:`linear-gradient(135deg,${C.sage},${C.sageDark})`,color:"white",border:"none"},
+    ghost:{background:"transparent",color:C.marrom,border:`1.5px solid ${C.begeDeep}`},
+    gold:{background:`linear-gradient(135deg,${C.gold},${C.marromLight})`,color:"white",border:"none"},
+  };
+  return <button onClick={onClick} disabled={disabled} style={{borderRadius:14,padding:"13px 24px",fontFamily:"'DM Sans',sans-serif",fontSize:15,fontWeight:500,transition:"all 0.2s",opacity:disabled?0.5:1,...v[variant],...style}}>{children}</button>;
+};
+
+const Tag=({label,color=C.sage})=>(
+  <span style={{background:color+"22",color,fontSize:11,fontWeight:500,padding:"3px 10px",borderRadius:99,fontFamily:"'DM Sans',sans-serif",whiteSpace:"nowrap"}}>{label}</span>
+);
+
+const Spinner=({label="gerando com IA…"})=>(
+  <div style={{display:"flex",alignItems:"center",gap:10,padding:"20px 0"}}>
+    <div style={{width:20,height:20,borderRadius:"50%",border:`2px solid ${C.sageLight}`,borderTopColor:C.sage,animation:"spin 1s linear infinite"}}/>
+    <span style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.textLight,fontStyle:"italic"}}>{label}</span>
+  </div>
+);
+
+const SecTitle=({children,sub})=>(
+  <div style={{marginBottom:24}}>
+    <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:26,color:C.marromDeep,fontWeight:600}}>{children}</h2>
+    {sub&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.textLight,marginTop:6}}>{sub}</p>}
+  </div>
+);
+
+// ── ONBOARDING ────────────────────────────────────────────────────────────────
+const STEPS=[
+  {id:"welcome"},
+  {id:"nome",    q:"Como você se chama?",              field:"nome",      type:"text",     ph:"Seu primeiro nome…"},
+  {id:"idade",   q:"Quantos anos você tem?",           field:"idade",     type:"number",   ph:"Ex: 32"},
+  {id:"cidade",  q:"De qual cidade você fala?",        field:"cidade",    type:"text",     ph:"Ex: São Paulo, SP"},
+  {id:"filhos",  q:"Você tem filhos?",                 field:"filhos",    type:"choice",   opts:["Sim, tenho","Ainda não","Não quero ter"]},
+  {id:"trabalho",q:"Com o que você trabalha?",         field:"trabalho",  type:"text",     ph:"Ex: Enfermeira, professora, dona de casa…"},
+  {id:"sonhos",  q:"Quais são seus maiores sonhos?",   field:"sonhos",    type:"textarea", ph:"Escreva livremente… o que você mais deseja para a sua vida?"},
+  {id:"obstaculos",q:"O que sente que te impede de viver esses sonhos?",field:"obstaculos",type:"textarea",ph:"Seja honesta consigo mesma…"},
+  {id:"clareza", q:"O que significa clareza para você?",field:"clareza",  type:"textarea", ph:"O que você quer sentir ou conquistar com o Método Clareza?"},
+  {id:"done"},
+];
+
+function Onboarding({onComplete}){
+  const[step,setStep]=useState(0);
+  const[data,setData]=useState({nome:"",idade:"",cidade:"",filhos:"",trabalho:"",sonhos:"",obstaculos:"",clareza:""});
+  const[key,setKey]=useState(0);
+  const[loading,setLoading]=useState(false);
+  const[welcomeMsg,setWelcomeMsg]=useState("");
+  const inputRef=useRef(null);
+
+  useEffect(()=>{setTimeout(()=>{if(inputRef.current)inputRef.current.focus();},100);},[step]);
+
+  const cur=STEPS[step];
+  const progress=step/(STEPS.length-1)*100;
+
+  function next(){setKey(k=>k+1);setStep(s=>s+1);}
+  function back(){setKey(k=>k+1);setStep(s=>s-1);}
+  function canGo(){const f=cur.field;if(!f)return true;return data[f]&&data[f].toString().trim().length>0;}
+  const isLast=step===STEPS.length-2;
+
+  async function genWelcome(d){
+    setLoading(true);
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,
+          system:"Você é a voz acolhedora do Método Clareza. Escreva uma mensagem de boas-vindas PERSONALIZADA e emocionalmente tocante (3 parágrafos curtos) usando as informações da mulher. Chame-a pelo nome, reconheça sua realidade, valide seus sonhos com empatia. Sem bullet points ou markdown.",
+          messages:[{role:"user",content:`Nome:${d.nome}, Idade:${d.idade}, Cidade:${d.cidade}, Filhos:${d.filhos}, Trabalho:${d.trabalho}, Sonhos:${d.sonhos}, Obstáculos:${d.obstaculos}, Clareza significa:${d.clareza}`}]})});
+      const j=await res.json();
+      setWelcomeMsg(j.content?.find(b=>b.type==="text")?.text||"");
+    }catch{setWelcomeMsg(`${d.nome}, que alegria te ter aqui. O Método Clareza foi feito para mulheres exatamente como você. Vamos caminhar juntas.`);}
+    setLoading(false);
+  }
+
+  function advance(){
+    if(isLast){genWelcome(data);}
+    next();
+  }
+
+  const handleKey=e=>{if(e.key==="Enter"&&cur.type!=="textarea"&&canGo()){e.preventDefault();advance();}};
+
+  // WELCOME
+  if(cur.id==="welcome") return(
+    <div style={{minHeight:"100vh",background:`linear-gradient(160deg,${C.marromDeep} 0%,${C.marrom} 50%,${C.marromLight} 100%)`,display:"flex",alignItems:"center",justifyContent:"center",padding:24,position:"relative",overflow:"hidden"}}>
+      <div style={{position:"absolute",top:"8%",right:"6%",width:280,height:280,borderRadius:"50%",background:"rgba(138,158,133,0.1)",animation:"float 6s ease-in-out infinite"}}/>
+      <div style={{position:"absolute",bottom:"12%",left:"4%",width:180,height:180,borderRadius:"50%",background:"rgba(201,168,76,0.08)",animation:"float 9s ease-in-out infinite reverse"}}/>
+      <div style={{maxWidth:500,textAlign:"center",animation:"fadeUp 0.8s ease",position:"relative",zIndex:1}}>
+        <div style={{width:72,height:72,borderRadius:"50%",background:`linear-gradient(135deg,${C.sage},${C.gold})`,margin:"0 auto 28px",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:"0 16px 48px rgba(0,0,0,0.25)"}}>
+          <span style={{fontSize:32}}>✦</span>
+        </div>
+        <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:"rgba(255,255,255,0.4)",letterSpacing:"0.2em",textTransform:"uppercase",marginBottom:16}}>Bem-vinda ao</p>
+        <h1 style={{fontFamily:"'Playfair Display',serif",fontSize:54,color:"white",fontWeight:700,lineHeight:1.05,marginBottom:6}}>Método</h1>
+        <h1 style={{fontFamily:"'Playfair Display',serif",fontSize:54,color:C.sageLight,fontWeight:400,fontStyle:"italic",lineHeight:1.05,marginBottom:32}}>Clareza</h1>
+        <p style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:"rgba(255,255,255,0.72)",fontStyle:"italic",lineHeight:1.75,marginBottom:44}}>
+          Um espaço criado para mulheres que querem parar de viver no automático e começar a sentir a própria vida.
+        </p>
+        <Btn onClick={next} style={{fontSize:16,padding:"16px 44px",boxShadow:"0 8px 32px rgba(0,0,0,0.25)"}}>Começar minha jornada ✦</Btn>
+        <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:"rgba(255,255,255,0.3)",marginTop:18}}>Leva apenas 2 minutinhos</p>
+      </div>
+    </div>
+  );
+
+  // DONE
+  if(cur.id==="done") return(
+    <div style={{minHeight:"100vh",background:`linear-gradient(160deg,${C.marromDeep},${C.marrom})`,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+      <div style={{maxWidth:580,textAlign:"center",animation:"fadeUp 0.6s ease"}}>
+        <div style={{width:72,height:72,borderRadius:"50%",background:`linear-gradient(135deg,${C.sage},${C.gold})`,margin:"0 auto 28px",display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <span style={{fontSize:32}}>✦</span>
+        </div>
+        {loading?<Spinner label="preparando seu espaço personalizado…"/>:(
+          <>
+            <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:34,color:"white",fontWeight:600,marginBottom:24}}>Olá, {data.nome}! ✦</h2>
+            {welcomeMsg&&(
+              <div style={{background:"rgba(255,255,255,0.09)",borderRadius:20,padding:"28px 32px",marginBottom:36,textAlign:"left"}}>
+                {welcomeMsg.split("\n").filter(p=>p.trim()).map((p,i)=>(
+                  <p key={i} style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:"rgba(255,255,255,0.87)",fontStyle:"italic",lineHeight:1.8,marginBottom:i<2?16:0}}>{p}</p>
+                ))}
+              </div>
+            )}
+            <Btn onClick={()=>onComplete(data)} style={{fontSize:16,padding:"16px 44px",boxShadow:"0 8px 32px rgba(0,0,0,0.25)"}}>Entrar no meu espaço ✦</Btn>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  // FORM STEP
+  return(
+    <div key={key} style={{minHeight:"100vh",background:C.bege,display:"flex",flexDirection:"column"}}>
+      <div style={{height:3,background:C.begeDeep,position:"fixed",top:0,left:0,right:0,zIndex:100}}>
+        <div style={{height:"100%",background:`linear-gradient(90deg,${C.sage},${C.marromLight})`,width:`${progress}%`,transition:"width 0.4s ease"}}/>
+      </div>
+      <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"60px 24px 40px",maxWidth:560,margin:"0 auto",width:"100%",animation:"fadeUp 0.5s ease"}}>
+        <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,letterSpacing:"0.15em",textTransform:"uppercase",marginBottom:40}}>{step} de {STEPS.length-2}</p>
+        <div style={{width:48,height:48,borderRadius:"50%",background:`linear-gradient(135deg,${C.sage}33,${C.marromLight}22)`,border:`1.5px solid ${C.sageLight}`,display:"flex",alignItems:"center",justifyContent:"center",marginBottom:28}}>
+          <span style={{color:C.sage,fontSize:20}}>✦</span>
+        </div>
+        <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:30,color:C.marromDeep,fontWeight:600,textAlign:"center",lineHeight:1.3,marginBottom:32}}>{cur.q}</h2>
+
+        {cur.type==="text"&&<input ref={inputRef} value={data[cur.field]||""} onChange={e=>setData(d=>({...d,[cur.field]:e.target.value}))} onKeyDown={handleKey} placeholder={cur.ph} style={{width:"100%",padding:"18px 22px",borderRadius:16,border:`2px solid ${C.begeDeep}`,background:C.white,fontSize:17,color:C.text,outline:"none",transition:"border-color 0.2s"}} onFocus={e=>e.target.style.borderColor=C.sage} onBlur={e=>e.target.style.borderColor=C.begeDeep}/>}
+
+        {cur.type==="number"&&<input ref={inputRef} type="number" value={data[cur.field]||""} onChange={e=>setData(d=>({...d,[cur.field]:e.target.value}))} onKeyDown={handleKey} placeholder={cur.ph} style={{width:"100%",padding:"18px 22px",borderRadius:16,border:`2px solid ${C.begeDeep}`,background:C.white,fontSize:17,color:C.text,outline:"none",transition:"border-color 0.2s"}} onFocus={e=>e.target.style.borderColor=C.sage} onBlur={e=>e.target.style.borderColor=C.begeDeep}/>}
+
+        {cur.type==="textarea"&&<textarea ref={inputRef} value={data[cur.field]||""} onChange={e=>setData(d=>({...d,[cur.field]:e.target.value}))} placeholder={cur.ph} style={{width:"100%",minHeight:140,padding:"18px 22px",borderRadius:16,border:`2px solid ${C.begeDeep}`,background:C.white,fontSize:16,color:C.text,outline:"none",resize:"none",lineHeight:1.7,fontFamily:"'Playfair Display',serif",fontStyle:"italic",transition:"border-color 0.2s"}} onFocus={e=>e.target.style.borderColor=C.sage} onBlur={e=>e.target.style.borderColor=C.begeDeep}/>}
+
+        {cur.type==="choice"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:12,width:"100%"}}>
+            {cur.opts.map(opt=>(
+              <button key={opt} onClick={()=>setData(d=>({...d,[cur.field]:opt}))} style={{padding:"18px 24px",borderRadius:16,border:`2px solid ${data[cur.field]===opt?C.sage:C.begeDeep}`,background:data[cur.field]===opt?C.sagePale:C.white,color:data[cur.field]===opt?C.sageDark:C.text,fontFamily:"'DM Sans',sans-serif",fontSize:16,textAlign:"left",transition:"all 0.2s"}}>
+                <span style={{marginRight:12,fontSize:18}}>{data[cur.field]===opt?"●":"○"}</span>{opt}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div style={{display:"flex",gap:12,marginTop:32,width:"100%",justifyContent:"space-between",alignItems:"center"}}>
+          {step>1?<button onClick={back} style={{background:"none",border:"none",color:C.textLight,fontFamily:"'DM Sans',sans-serif",fontSize:14,padding:"10px 0"}}>← Voltar</button>:<div/>}
+          <Btn onClick={advance} disabled={!canGo()} style={{minWidth:160}}>{isLast?"Ver meu espaço ✦":"Continuar →"}</Btn>
+        </div>
+        {cur.type&&cur.type!=="choice"&&cur.type!=="textarea"&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,marginTop:16}}>Pressione Enter para continuar</p>}
+      </div>
+    </div>
+  );
+}
+
+// ── NAV ───────────────────────────────────────────────────────────────────────
+const NAV=[
+  {id:"home",icon:"✦",label:"Início"},
+  {id:"tasks",icon:"◈",label:"Tarefas do Dia"},
+  {id:"habits",icon:"◉",label:"Hábitos"},
+  {id:"goals",icon:"◎",label:"Metas"},
+  {id:"planner",icon:"▦",label:"Planejamento"},
+  {id:"library",icon:"◳",label:"Biblioteca"},
+  {id:"profile",icon:"◷",label:"Meu Perfil"},
+];
+
+function SidebarInner({active,setActive,streak,collapsed,onToggle,profile}){
+  const fn=profile?.nome?.split(" ")[0]||"";
+  return(<>
+    <div style={{padding:collapsed?"16px 0":"24px 20px",textAlign:collapsed?"center":"left",borderBottom:`1px solid rgba(255,255,255,0.08)`,marginBottom:8}}>
+      <div style={{width:36,height:36,borderRadius:"50%",background:`linear-gradient(135deg,${C.sage},${C.gold})`,display:"inline-flex",alignItems:"center",justifyContent:"center",marginBottom:collapsed?0:10}}>
+        <span style={{fontSize:16}}>✦</span>
+      </div>
+      {!collapsed&&<>
+        <p style={{fontFamily:"'Playfair Display',serif",fontSize:14,color:"white",fontWeight:600}}>Método Clareza</p>
+        {fn&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:"rgba(255,255,255,0.4)",marginTop:3}}>olá, {fn} 🌿</p>}
+      </>}
+    </div>
+    <nav style={{flex:1,padding:"8px 8px"}}>
+      {NAV.map(n=>(
+        <button key={n.id} onClick={()=>setActive(n.id)} style={{display:"flex",alignItems:"center",gap:12,width:"100%",padding:collapsed?"14px 0":"12px 14px",background:active===n.id?"rgba(255,255,255,0.12)":"transparent",border:"none",borderRadius:12,justifyContent:collapsed?"center":"flex-start",marginBottom:2,transition:"background 0.2s"}}
+          onMouseEnter={e=>{if(active!==n.id)e.currentTarget.style.background="rgba(255,255,255,0.06)";}}
+          onMouseLeave={e=>{if(active!==n.id)e.currentTarget.style.background="transparent";}}
+        >
+          <span style={{fontSize:18,color:active===n.id?C.sageLight:"rgba(255,255,255,0.4)"}}>{n.icon}</span>
+          {!collapsed&&<span style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:active===n.id?"white":"rgba(255,255,255,0.55)",fontWeight:active===n.id?500:400}}>{n.label}</span>}
+        </button>
+      ))}
+    </nav>
+    {!collapsed&&<div style={{padding:16,borderTop:`1px solid rgba(255,255,255,0.08)`}}>
+      <div style={{background:"rgba(255,255,255,0.08)",borderRadius:12,padding:"12px 14px",textAlign:"center"}}>
+        <p style={{fontFamily:"'Playfair Display',serif",fontSize:22,color:C.gold,margin:0}}>{streak}</p>
+        <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:11,color:"rgba(255,255,255,0.4)",marginTop:2}}>dias em sequência</p>
+      </div>
+    </div>}
+    {onToggle&&<button onClick={onToggle} style={{background:"rgba(255,255,255,0.04)",border:"none",padding:"12px",color:"rgba(255,255,255,0.3)",fontSize:16}}>{collapsed?"›":"‹"}</button>}
+  </>);
+}
+
+function Sidebar({active,setActive,streak,profile,mobile,mobileOpen,setMobileOpen}){
+  const[col,setCol]=useState(false);
+  if(mobile) return(<>
+    {mobileOpen&&<div onClick={()=>setMobileOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.4)",zIndex:998}}/>}
+    <div style={{position:"fixed",left:mobileOpen?0:-260,top:0,bottom:0,width:240,background:C.marromDeep,zIndex:999,transition:"left 0.3s ease",display:"flex",flexDirection:"column"}}>
+      <SidebarInner active={active} setActive={p=>{setActive(p);setMobileOpen(false);}} streak={streak} collapsed={false} profile={profile}/>
+    </div>
+  </>);
+  return(
+    <div style={{width:col?64:224,minHeight:"100vh",background:C.marromDeep,display:"flex",flexDirection:"column",transition:"width 0.3s ease",flexShrink:0,position:"sticky",top:0,height:"100vh"}}>
+      <SidebarInner active={active} setActive={setActive} streak={streak} collapsed={col} onToggle={()=>setCol(!col)} profile={profile}/>
+    </div>
+  );
+}
+
+// ── HOME ─────────────────────────────────────────────────────────────────────
+const AFFS=["Eu não preciso ter tudo resolvido para começar.","Minha presença já é suficiente.","Clareza vem com a ação, não com a espera.","Pequenos passos também são progresso.","Hoje, eu me escolho.","Sair do automático é um ato de coragem.","Não existe momento perfeito. Existe este momento.","Cuidar de mim não é egoísmo — é necessidade."];
+
+function HomePage({profile,streak,habits,goals,tasks,doneTasks,setActive}){
+  const now=new Date();const h=now.getHours();
+  const fn=profile?.nome?.split(" ")[0]||"";
+  const gr=h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
+  const aff=AFFS[now.getDate()%AFFS.length];
+  const tHab=habits.filter(x=>x.days.includes(now.getDay()));
+  const dHab=tHab.filter(x=>(x.completions||{})[todayStr()]);
+  const aGoals=goals.filter(g=>!g.done);
+  const[dm,setDm]=useLS(`dm-${todayStr()}`,"");
+  const[dmL,setDmL]=useState(false);
+
+  useEffect(()=>{if(!dm&&profile?.nome)genDm();},[]);
+
+  async function genDm(){
+    setDmL(true);
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:250,
+          system:"Você é a voz gentil do Método Clareza. Escreva uma mensagem diária breve (2-3 frases) personalizada para essa mulher. Seja específica ao perfil dela, poética e encorajadora. Sem listas ou markdown.",
+          messages:[{role:"user",content:`Nome:${profile.nome}, Cidade:${profile.cidade||""}, Filhos:${profile.filhos||""}, Trabalho:${profile.trabalho||""}, Sonhos:${profile.sonhos||""}, Dia:${now.toLocaleDateString("pt-BR",{weekday:"long"})}`}]})});
+      const d=await res.json();
+      setDm(d.content?.find(b=>b.type==="text")?.text||"");
+    }catch{}
+    setDmL(false);
+  }
+
+  const stats=[
+    {label:"Tarefas hoje",v:`${doneTasks.length}/${tasks?.length||0}`,icon:"◈",color:C.sage,s:"tasks"},
+    {label:"Hábitos hoje",v:`${dHab.length}/${tHab.length}`,icon:"◉",color:C.marromLight,s:"habits"},
+    {label:"Metas ativas",v:aGoals.length,icon:"◎",color:C.gold,s:"goals"},
+    {label:"Dias seguidos",v:streak,icon:"✦",color:C.sageDark,s:null},
+  ];
+
+  return(
+    <div style={{animation:"fadeUp 0.4s ease"}}>
+      <div style={{background:`linear-gradient(135deg,${C.marromDeep} 0%,${C.marrom} 55%,${C.marromLight} 100%)`,borderRadius:24,padding:"40px 36px",marginBottom:28,position:"relative",overflow:"hidden"}}>
+        <div style={{position:"absolute",top:-40,right:-40,width:200,height:200,borderRadius:"50%",background:"rgba(255,255,255,0.04)"}}/>
+        <Tag label={now.toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})} color="rgba(255,255,255,0.55)"/>
+        <h1 style={{fontFamily:"'Playfair Display',serif",fontSize:32,color:"white",marginTop:12,fontWeight:700}}>{gr}, {fn} ✦</h1>
+        <div style={{marginTop:16,background:"rgba(255,255,255,0.09)",borderRadius:16,padding:"18px 22px"}}>
+          {dmL?<p style={{fontFamily:"'Playfair Display',serif",fontSize:15,color:"rgba(255,255,255,0.45)",fontStyle:"italic"}}>preparando sua mensagem…</p>
+          :<p style={{fontFamily:"'Playfair Display',serif",fontSize:16,color:"rgba(255,255,255,0.85)",fontStyle:"italic",lineHeight:1.7}}>{dm||`"${aff}"`}</p>}
+        </div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:28}}>
+        {stats.map(s=>(
+          <Card key={s.label} onClick={s.s?()=>setActive(s.s):null} style={{padding:"20px 18px",textAlign:"center"}}>
+            <div style={{fontSize:22,marginBottom:8,color:s.color}}>{s.icon}</div>
+            <p style={{fontFamily:"'Playfair Display',serif",fontSize:24,color:C.marromDeep,fontWeight:600}}>{s.v}</p>
+            <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,marginTop:4}}>{s.label}</p>
+          </Card>
+        ))}
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:20}}>
+        <Card>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+            <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:C.marromDeep}}>Tarefas de Hoje</h3>
+            <Btn variant="ghost" onClick={()=>setActive("tasks")} style={{padding:"6px 14px",fontSize:12}}>Ver tudo</Btn>
+          </div>
+          {!tasks||tasks.length===0
+            ?<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.textLight,fontStyle:"italic"}}>Nenhuma tarefa ainda.</p>
+            :tasks.slice(0,3).map((t,i)=>(
+              <div key={i} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:i<2?`1px solid ${C.begeDeep}`:"none"}}>
+                <div style={{width:18,height:18,borderRadius:"50%",background:doneTasks.includes(i)?C.sage:C.begeDeep,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                  {doneTasks.includes(i)&&<span style={{color:"white",fontSize:10}}>✓</span>}
+                </div>
+                <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:doneTasks.includes(i)?C.textLight:C.text,textDecoration:doneTasks.includes(i)?"line-through":"none"}}>{t.title}</p>
+              </div>
+            ))
+          }
+        </Card>
+        <Card>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+            <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:C.marromDeep}}>Hábitos de Hoje</h3>
+            <Btn variant="ghost" onClick={()=>setActive("habits")} style={{padding:"6px 14px",fontSize:12}}>Ver tudo</Btn>
+          </div>
+          {tHab.length===0
+            ?<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.textLight,fontStyle:"italic"}}>Nenhum hábito para hoje.</p>
+            :tHab.slice(0,4).map((x,i)=>{const d=(x.completions||{})[todayStr()];return(
+              <div key={x.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:i<3?`1px solid ${C.begeDeep}`:"none"}}>
+                <span style={{fontSize:16}}>{x.emoji||"🌿"}</span>
+                <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:d?C.textLight:C.text,flex:1,textDecoration:d?"line-through":"none"}}>{x.name}</p>
+                {d&&<Tag label="✓" color={C.sage}/>}
+              </div>
+            );})}
+        </Card>
+        {aGoals.length>0&&(
+          <Card style={{gridColumn:"1/-1"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+              <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:C.marromDeep}}>Metas em Andamento</h3>
+              <Btn variant="ghost" onClick={()=>setActive("goals")} style={{padding:"6px 14px",fontSize:12}}>Ver tudo</Btn>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14}}>
+              {aGoals.slice(0,3).map(g=>{const p=Math.round((g.progress||0)/Math.max(g.target||1,1)*100);return(
+                <div key={g.id} style={{background:C.bege,borderRadius:14,padding:16}}>
+                  <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textMid,marginBottom:8}}>{g.title}</p>
+                  <div style={{height:6,background:C.begeDeep,borderRadius:99,marginBottom:6}}>
+                    <div style={{height:"100%",borderRadius:99,background:`linear-gradient(90deg,${C.sage},${C.sageDark})`,width:`${Math.min(p,100)}%`,transition:"width 0.4s"}}/>
+                  </div>
+                  <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:11,color:C.textLight}}>{p}% concluído</p>
+                </div>
+              );})}
+            </div>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── TASKS ────────────────────────────────────────────────────────────────────
+const MOODS=[{l:"Exausta",e:"😮‍💨"},{l:"Ansiosa",e:"😰"},{l:"Neutra",e:"😐"},{l:"Bem",e:"🌿"},{l:"Leve",e:"✨"}];
+const CC={corpo:C.sage,mente:C.marromLight,relações:C.gold,propósito:C.marrom,descanso:C.sageDark};
+
+function TasksPage({profile,tasks,setTasks,doneTasks,setDoneTasks,mood,setMood}){
+  const[loading,setLoading]=useState(false);
+  const[err,setErr]=useState(null);
+  const[journal,setJournal]=useLS(`j-${todayStr()}`,"");
+  const fn=profile?.nome?.split(" ")[0]||"";
+
+  async function gen(m){
+    setLoading(true);setErr(null);
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,
+          system:"Você é guia gentil do Método Clareza. Gere 5 tarefas pequenas PERSONALIZADAS ao perfil da mulher e ao humor dela. Responda APENAS em JSON: {\"tasks\":[{\"title\":\"...\",\"why\":\"...\",\"category\":\"...\"}]}. category: corpo, mente, relações, propósito ou descanso.",
+          messages:[{role:"user",content:`Nome:${profile?.nome}, Humor:${m}, Trabalho:${profile?.trabalho||""}, Filhos:${profile?.filhos||""}, Sonhos:${profile?.sonhos||""}`}]})});
+      const d=await res.json();
+      const t=d.content?.find(b=>b.type==="text")?.text||"";
+      const p=JSON.parse(t.replace(/```json|```/g,"").trim());
+      setTasks(p.tasks);setDoneTasks([]);
+    }catch{setErr("Erro ao gerar. Tente novamente.");}
+    setLoading(false);
+  }
+
+  return(
+    <div style={{animation:"fadeUp 0.4s ease"}}>
+      <SecTitle sub={`Geradas especialmente para você, ${fn}`}>Tarefas do Dia</SecTitle>
+      <Card style={{marginBottom:24}}>
+        <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.textMid,marginBottom:14}}>Como você está hoje, {fn}?</p>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          {MOODS.map(m=>(
+            <button key={m.l} onClick={()=>{setMood(m.l);gen(m.l);}} style={{display:"flex",alignItems:"center",gap:8,background:mood===m.l?`linear-gradient(135deg,${C.sage},${C.sageDark})`:C.bege,border:`1.5px solid ${mood===m.l?C.sage:C.begeDeep}`,borderRadius:12,padding:"10px 16px",color:mood===m.l?"white":C.text,fontFamily:"'DM Sans',sans-serif",fontSize:14,transition:"all 0.2s"}}>
+              <span style={{fontSize:18}}>{m.e}</span>{m.l}
+            </button>
+          ))}
+        </div>
+      </Card>
+      {loading&&<Spinner/>}
+      {err&&<Card style={{background:"#FDE8E8",border:"none",marginBottom:16}}><p style={{color:"#C0392B",fontFamily:"'DM Sans',sans-serif",fontSize:14}}>{err}</p></Card>}
+      {tasks&&tasks.length>0&&(
+        <>
+          <div style={{display:"flex",flexDirection:"column",gap:12,marginBottom:24}}>
+            {tasks.map((t,i)=>{const done=doneTasks.includes(i);const c=CC[t.category]||C.sage;return(
+              <button key={i} onClick={()=>setDoneTasks(p=>p.includes(i)?p.filter(x=>x!==i):[...p,i])} style={{display:"flex",alignItems:"flex-start",gap:16,background:done?C.begeDeep:C.begeCard,border:`1.5px solid ${done?C.sageLight:C.begeDeep}`,borderRadius:16,padding:"18px 20px",textAlign:"left",width:"100%",transition:"all 0.2s"}}>
+                <div style={{width:26,height:26,borderRadius:"50%",border:`2px solid ${done?c:C.begeDeep}`,background:done?c:"transparent",flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",marginTop:2,transition:"all 0.25s"}}>
+                  {done&&<span style={{color:"white",fontSize:12}}>✓</span>}
+                </div>
+                <div style={{flex:1}}>
+                  <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4,flexWrap:"wrap"}}>
+                    <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:15,color:done?C.textLight:C.text,textDecoration:done?"line-through":"none"}}>{t.title}</p>
+                    <Tag label={t.category} color={c}/>
+                  </div>
+                  {t.why&&<p style={{fontFamily:"'Playfair Display',serif",fontSize:13,color:C.sage,fontStyle:"italic"}}>{t.why}</p>}
+                </div>
+              </button>
+            );})}
+          </div>
+          <Card style={{marginBottom:24}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}>
+              <span style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.textMid}}>Progresso de hoje</span>
+              <span style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.marrom,fontWeight:500}}>{doneTasks.length}/{tasks.length}</span>
+            </div>
+            <div style={{height:8,background:C.begeDeep,borderRadius:99}}>
+              <div style={{height:"100%",borderRadius:99,background:`linear-gradient(90deg,${C.sage},${C.sageDark})`,width:`${(doneTasks.length/tasks.length)*100}%`,transition:"width 0.4s"}}/>
+            </div>
+            {doneTasks.length===tasks.length&&<p style={{fontFamily:"'Playfair Display',serif",fontSize:14,color:C.sage,fontStyle:"italic",marginTop:12,textAlign:"center"}}>✦ Parabéns, {fn}! Você completou tudo hoje! ✦</p>}
+          </Card>
+        </>
+      )}
+      {!tasks&&!loading&&<Card style={{textAlign:"center",padding:48,marginBottom:24}}><p style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:C.textLight,fontStyle:"italic"}}>Selecione seu humor para gerar suas tarefas</p></Card>}
+      <Card>
+        <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:20,color:C.marromDeep,marginBottom:8}}>Reflexão do Dia</h3>
+        <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textLight,marginBottom:14}}>O que você sentiu hoje, {fn}?</p>
+        <textarea value={journal} onChange={e=>setJournal(e.target.value)} placeholder="Escreva livremente, sem julgamento…" style={{width:"100%",minHeight:130,border:`1.5px solid ${C.begeDeep}`,borderRadius:14,padding:16,fontSize:14,color:C.text,background:C.bege,resize:"vertical",outline:"none",lineHeight:1.7}}/>
+      </Card>
+    </div>
+  );
+}
+
+// ── HABITS ───────────────────────────────────────────────────────────────────
+const HE=["🌿","💧","📚","🏃","🧘","✍️","🌅","💤","🥗","📵","🎯","🌸"];
+const DH=[
+  {id:1,name:"Beber 2L de água",emoji:"💧",days:[0,1,2,3,4,5,6],completions:{}},
+  {id:2,name:"10 minutos de leitura",emoji:"📚",days:[0,1,2,3,4,5,6],completions:{}},
+  {id:3,name:"Movimento corporal",emoji:"🏃",days:[1,3,5],completions:{}},
+];
+
+function HabitsPage({habits,setHabits}){
+  const[sf,setSf]=useState(false);
+  const[nh,setNh]=useState({name:"",emoji:"🌿",days:[0,1,2,3,4,5,6]});
+  const today=new Date().getDay();
+  const last7=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d.toISOString().split("T")[0];});
+  const th=habits.filter(h=>h.days.includes(today));
+  const dt=th.filter(h=>(h.completions||{})[todayStr()]).length;
+
+  function td2(d){setNh(h=>({...h,days:h.days.includes(d)?h.days.filter(x=>x!==d):[...h.days,d]}));}
+  function add(){if(!nh.name.trim())return;setHabits(p=>[...p,{...nh,id:Date.now(),completions:{}}]);setNh({name:"",emoji:"🌿",days:[0,1,2,3,4,5,6]});setSf(false);}
+  function tog(id){const s=todayStr();setHabits(p=>p.map(h=>{if(h.id!==id)return h;const c={...h.completions};if(c[s])delete c[s];else c[s]=true;return{...h,completions:c};}));}
+
+  return(
+    <div style={{animation:"fadeUp 0.4s ease"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24}}>
+        <SecTitle sub="Construa consistência, um dia de cada vez">Hábitos Diários</SecTitle>
+        <Btn variant="sage" onClick={()=>setSf(!sf)}>+ Novo Hábito</Btn>
+      </div>
+      <Card style={{marginBottom:24,background:`linear-gradient(135deg,${C.sage}22,${C.sagePale})`}}>
+        <div style={{display:"flex",alignItems:"center",gap:20}}>
+          <div style={{textAlign:"center"}}>
+            <p style={{fontFamily:"'Playfair Display',serif",fontSize:34,color:C.sage,fontWeight:700}}>{dt}/{th.length}</p>
+            <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight}}>hoje</p>
+          </div>
+          <div style={{flex:1,height:10,background:C.begeDeep,borderRadius:99}}>
+            <div style={{height:"100%",borderRadius:99,background:`linear-gradient(90deg,${C.sage},${C.sageDark})`,width:`${th.length>0?(dt/th.length)*100:0}%`,transition:"width 0.4s"}}/>
+          </div>
+        </div>
+      </Card>
+      {sf&&(
+        <Card style={{marginBottom:24,border:`1.5px solid ${C.sage}`}}>
+          <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.marromDeep,marginBottom:16}}>Novo Hábito</h3>
+          <div style={{display:"flex",gap:10,marginBottom:14}}>
+            <select value={nh.emoji} onChange={e=>setNh(h=>({...h,emoji:e.target.value}))} style={{padding:"10px 12px",borderRadius:10,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:20}}>
+              {HE.map(em=><option key={em} value={em}>{em}</option>)}
+            </select>
+            <input value={nh.name} onChange={e=>setNh(h=>({...h,name:e.target.value}))} placeholder="Nome do hábito…" style={{flex:1,padding:"10px 16px",borderRadius:10,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+          </div>
+          <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textLight,marginBottom:10}}>Repetir nos dias:</p>
+          <div style={{display:"flex",gap:8,marginBottom:16,flexWrap:"wrap"}}>
+            {WD.map((d,i)=>(
+              <button key={d} onClick={()=>td2(i)} style={{width:38,height:38,borderRadius:"50%",border:`1.5px solid ${nh.days.includes(i)?C.sage:C.begeDeep}`,background:nh.days.includes(i)?C.sage:"transparent",color:nh.days.includes(i)?"white":C.textLight,fontSize:12}}>{d}</button>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:10}}>
+            <Btn variant="sage" onClick={add}>Adicionar</Btn>
+            <Btn variant="ghost" onClick={()=>setSf(false)}>Cancelar</Btn>
+          </div>
+        </Card>
+      )}
+      <div style={{display:"flex",flexDirection:"column",gap:14}}>
+        {habits.map(h=>{const done=(h.completions||{})[todayStr()];const it=h.days.includes(today);return(
+          <Card key={h.id} style={{padding:"18px 20px"}}>
+            <div style={{display:"flex",alignItems:"center",gap:14}}>
+              <button onClick={()=>it&&tog(h.id)} style={{width:44,height:44,borderRadius:"50%",border:`2px solid ${done?C.sage:C.begeDeep}`,background:done?C.sage:"transparent",display:"flex",alignItems:"center",justifyContent:"center",cursor:it?"pointer":"default",fontSize:20,transition:"all 0.25s",flexShrink:0}}>
+                {done?<span style={{color:"white",fontSize:16}}>✓</span>:h.emoji}
+              </button>
+              <div style={{flex:1}}>
+                <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,flexWrap:"wrap"}}>
+                  <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:15,color:done?C.textLight:C.text,textDecoration:done?"line-through":"none"}}>{h.name}</p>
+                  {!it&&<Tag label="não é hoje" color={C.textLight}/>}
+                </div>
+                <div style={{display:"flex",gap:4}}>
+                  {last7.map(day=>{const c=(h.completions||{})[day];const s=h.days.includes(new Date(day+"T12:00:00").getDay());return <div key={day} style={{width:20,height:20,borderRadius:4,background:c?C.sage:s?C.begeDeep:"transparent",border:s?`1px solid ${C.begeDeep}`:"none"}}/>;  })}
+                </div>
+              </div>
+              <button onClick={()=>setHabits(p=>p.filter(x=>x.id!==h.id))} style={{background:"none",border:"none",color:C.textLight,fontSize:16,padding:4}}>✕</button>
+            </div>
+          </Card>
+        );})}
+        {habits.length===0&&<Card style={{textAlign:"center",padding:48}}><p style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.textLight,fontStyle:"italic"}}>Nenhum hábito ainda!</p></Card>}
+      </div>
+    </div>
+  );
+}
+
+// ── GOALS ────────────────────────────────────────────────────────────────────
+const GC=["pessoal","profissional","saúde","relacionamentos","financeiro","aprendizado"];
+const GCL={pessoal:C.marromLight,profissional:C.sage,saúde:C.sageDark,relacionamentos:C.gold,financeiro:C.marrom,aprendizado:C.marromLight};
+
+function GoalsPage({goals,setGoals,profile}){
+  const[sf,setSf]=useState(false);
+  const[ng,setNg]=useState({title:"",description:"",category:"pessoal",target:100,progress:0,deadline:"",done:false});
+  const[exp,setExp]=useState(null);
+  const fn=profile?.nome?.split(" ")[0]||"";
+
+  function add(){if(!ng.title.trim())return;setGoals(p=>[...p,{...ng,id:Date.now()}]);setNg({title:"",description:"",category:"pessoal",target:100,progress:0,deadline:"",done:false});setSf(false);}
+  function upd(id,val){setGoals(p=>p.map(g=>g.id===id?{...g,progress:Math.min(val,g.target),done:val>=g.target}:g));}
+
+  const active=goals.filter(g=>!g.done);const done=goals.filter(g=>g.done);
+
+  return(
+    <div style={{animation:"fadeUp 0.4s ease"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24}}>
+        <SecTitle sub={`${fn}, o que você quer conquistar?`}>Metas & Objetivos</SecTitle>
+        <Btn variant="gold" onClick={()=>setSf(!sf)}>+ Nova Meta</Btn>
+      </div>
+      {profile?.sonhos&&active.length===0&&!sf&&(
+        <Card style={{marginBottom:24,background:C.goldPale,border:`1px solid ${C.gold}44`}}>
+          <p style={{fontFamily:"'Playfair Display',serif",fontSize:15,color:C.marromDeep,fontStyle:"italic",lineHeight:1.7}}>✦ Você nos contou que sonha com: <strong>"{profile.sonhos}"</strong></p>
+          <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textMid,marginTop:8}}>Que tal transformar isso em uma meta concreta?</p>
+          <Btn variant="gold" onClick={()=>setSf(true)} style={{marginTop:14,fontSize:13,padding:"10px 20px"}}>Criar minha primeira meta</Btn>
+        </Card>
+      )}
+      {sf&&(
+        <Card style={{marginBottom:24,border:`1.5px solid ${C.gold}`}}>
+          <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.marromDeep,marginBottom:16}}>Nova Meta</h3>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
+            <input value={ng.title} onChange={e=>setNg(g=>({...g,title:e.target.value}))} placeholder="Qual é a sua meta? *" style={{gridColumn:"1/-1",padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:15,color:C.text,outline:"none"}}/>
+            <textarea value={ng.description} onChange={e=>setNg(g=>({...g,description:e.target.value}))} placeholder="Descreva melhor (opcional)…" style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none",resize:"vertical",minHeight:70}}/>
+            <div style={{display:"flex",flexDirection:"column",gap:10}}>
+              <select value={ng.category} onChange={e=>setNg(g=>({...g,category:e.target.value}))} style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}>
+                {GC.map(c=><option key={c} value={c}>{c}</option>)}
+              </select>
+              <input type="date" value={ng.deadline} onChange={e=>setNg(g=>({...g,deadline:e.target.value}))} style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:10}}><Btn variant="gold" onClick={add}>Adicionar</Btn><Btn variant="ghost" onClick={()=>setSf(false)}>Cancelar</Btn></div>
+        </Card>
+      )}
+      {active.length>0&&<>
+        <h3 style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,textTransform:"uppercase",letterSpacing:"0.12em",marginBottom:14}}>Em andamento</h3>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16,marginBottom:28}}>
+          {active.map(g=>{const p=Math.round((g.progress/Math.max(g.target,1))*100);const c=GCL[g.category]||C.sage;const ex=exp===g.id;return(
+            <Card key={g.id} onClick={()=>setExp(ex?null:g.id)} style={{cursor:"pointer"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+                <Tag label={g.category} color={c}/>
+                <button onClick={e=>{e.stopPropagation();setGoals(p=>p.filter(x=>x.id!==g.id));}} style={{background:"none",border:"none",color:C.textLight,fontSize:14}}>✕</button>
+              </div>
+              <h4 style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:C.marromDeep,marginBottom:8,fontWeight:600}}>{g.title}</h4>
+              {g.description&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textLight,marginBottom:12}}>{g.description}</p>}
+              <div style={{height:8,background:C.begeDeep,borderRadius:99,marginBottom:8}}>
+                <div style={{height:"100%",borderRadius:99,background:`linear-gradient(90deg,${c},${c}88)`,width:`${Math.min(p,100)}%`,transition:"width 0.4s"}}/>
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between"}}>
+                <span style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight}}>{p}% concluído</span>
+                {g.deadline&&<span style={{fontFamily:"'DM Sans',sans-serif",fontSize:11,color:C.textLight}}>até {new Date(g.deadline+"T12:00:00").toLocaleDateString("pt-BR")}</span>}
+              </div>
+              {ex&&<div style={{marginTop:16}} onClick={e=>e.stopPropagation()}>
+                <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textMid,marginBottom:8}}>Atualizar progresso:</p>
+                <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                  <input type="range" min={0} max={g.target} value={g.progress} onChange={e=>upd(g.id,+e.target.value)} style={{flex:1,accentColor:c}}/>
+                  <span style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.text,minWidth:50}}>{g.progress}/{g.target}</span>
+                </div>
+              </div>}
+            </Card>
+          );})}
+        </div>
+      </>}
+      {done.length>0&&<>
+        <h3 style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,textTransform:"uppercase",letterSpacing:"0.12em",marginBottom:14}}>Conquistas ✦</h3>
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          {done.map(g=>(
+            <Card key={g.id} style={{background:C.sagePale,border:`1px solid ${C.sageLight}`,padding:"16px 20px"}}>
+              <div style={{display:"flex",alignItems:"center",gap:12}}>
+                <span style={{fontSize:20}}>✦</span>
+                <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.sageDark,flex:1}}>{g.title}</p>
+                <Tag label="concluída" color={C.sage}/>
+                <button onClick={()=>setGoals(p=>p.filter(x=>x.id!==g.id))} style={{background:"none",border:"none",color:C.textLight,fontSize:14}}>✕</button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </>}
+      {goals.length===0&&!sf&&<Card style={{textAlign:"center",padding:48}}><p style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.textLight,fontStyle:"italic"}}>Nenhuma meta ainda.</p></Card>}
+    </div>
+  );
+}
+
+// ── PLANNER ──────────────────────────────────────────────────────────────────
+function PlannerPage({profile}){
+  const now=new Date();
+  const[wo,setWo]=useState(0);
+  const[blocks,setBlocks]=useLS("pb",{});
+  const[sel,setSel]=useState(null);
+  const[et,setEt]=useState("");
+  const[aiL,setAiL]=useState(false);
+  const[aiS,setAiS]=useState(null);
+  const fn=profile?.nome?.split(" ")[0]||"";
+
+  const ws=()=>{const d=new Date(now);const dy=d.getDay();d.setDate(d.getDate()+(dy===0?-6:1-dy)+wo*7);d.setHours(0,0,0,0);return d;};
+  const wDates=Array.from({length:7},(_,i)=>{const d=new Date(ws());d.setDate(d.getDate()+i);return d;});
+  const HOURS=Array.from({length:14},(_,i)=>i+7);
+  const ck=(ds,h)=>`${ds}-${h}`;
+
+  async function genPlan(){
+    setAiL(true);
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,
+          system:`Sugira estrutura de semana saudável personalizada. Responda APENAS em JSON: {"suggestions":[{"day":"Segunda","hour":8,"text":"..."},...]}. 12 sugestões, dias Segunda a Domingo, horas 7-20.`,
+          messages:[{role:"user",content:`Nome:${profile?.nome||""}, Trabalho:${profile?.trabalho||""}, Filhos:${profile?.filhos||""}, Sonhos:${profile?.sonhos||""}`}]})});
+      const d=await res.json();const t=d.content?.find(b=>b.type==="text")?.text||"";
+      setAiS(JSON.parse(t.replace(/```json|```/g,"").trim()).suggestions);
+    }catch{}
+    setAiL(false);
+  }
+
+  function apply(){
+    const dm={"Segunda":0,"Terça":1,"Quarta":2,"Quinta":3,"Sexta":4,"Sábado":5,"Domingo":6};
+    const nb={...blocks};
+    aiS.forEach(s=>{const di=dm[s.day];if(di===undefined)return;const d=new Date(ws());d.setDate(d.getDate()+di);nb[ck(d.toISOString().split("T")[0],s.hour)]={text:s.text,ai:true};});
+    setBlocks(nb);setAiS(null);
+  }
+
+  return(
+    <div style={{animation:"fadeUp 0.4s ease"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24,flexWrap:"wrap",gap:12}}>
+        <SecTitle sub={`${fn}, organize sua semana com intenção`}>Planejamento Semanal</SecTitle>
+        <Btn variant="ghost" onClick={genPlan} disabled={aiL}>{aiL?"Gerando…":"✦ Sugerir com IA"}</Btn>
+      </div>
+      {aiS&&<Card style={{marginBottom:20,border:`1.5px solid ${C.gold}`,background:C.goldPale}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:12}}>
+          <div>
+            <p style={{fontFamily:"'Playfair Display',serif",fontSize:16,color:C.marromDeep,fontWeight:600}}>✦ {aiS.length} sugestões prontas para sua semana</p>
+            <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textMid,marginTop:4}}>Quer aplicar no calendário?</p>
+          </div>
+          <div style={{display:"flex",gap:10}}><Btn variant="gold" onClick={apply}>Aplicar</Btn><Btn variant="ghost" onClick={()=>setAiS(null)}>Ignorar</Btn></div>
+        </div>
+      </Card>}
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16,flexWrap:"wrap",gap:10}}>
+        <button onClick={()=>setWo(w=>w-1)} style={{background:C.begeCard,border:`1px solid ${C.begeDeep}`,borderRadius:10,padding:"8px 16px",fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.text}}>← Anterior</button>
+        <p style={{fontFamily:"'Playfair Display',serif",fontSize:15,color:C.marromDeep,fontStyle:"italic"}}>{wDates[0].toLocaleDateString("pt-BR",{day:"numeric",month:"long"})} – {wDates[6].toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})}</p>
+        <button onClick={()=>setWo(w=>w+1)} style={{background:C.begeCard,border:`1px solid ${C.begeDeep}`,borderRadius:10,padding:"8px 16px",fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.text}}>Próxima →</button>
+      </div>
+      <div style={{overflowX:"auto"}}>
+        <div style={{minWidth:680}}>
+          <div style={{display:"grid",gridTemplateColumns:"52px repeat(7,1fr)",gap:2,marginBottom:2}}>
+            <div/>
+            {wDates.map((d,i)=>{const it=d.toISOString().split("T")[0]===todayStr();return(
+              <div key={i} style={{textAlign:"center",padding:"10px 4px",background:it?C.sage:C.begeCard,borderRadius:10}}>
+                <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:11,color:it?"white":C.textLight}}>{WD[d.getDay()]}</p>
+                <p style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:it?"white":C.marromDeep,fontWeight:600}}>{d.getDate()}</p>
+              </div>
+            );})}
+          </div>
+          {HOURS.map(h=>(
+            <div key={h} style={{display:"grid",gridTemplateColumns:"52px repeat(7,1fr)",gap:2,marginBottom:2}}>
+              <div style={{display:"flex",alignItems:"flex-start",justifyContent:"flex-end",paddingRight:8,paddingTop:8}}><span style={{fontFamily:"'DM Sans',sans-serif",fontSize:10,color:C.textLight}}>{h}h</span></div>
+              {wDates.map((d,i)=>{const ds=d.toISOString().split("T")[0];const k=ck(ds,h);const bl=blocks[k];return(
+                <div key={i} onClick={()=>{setSel(k);setEt(bl?.text||"");}} style={{minHeight:44,background:bl?(bl.ai?C.goldPale:C.sagePale):C.begeCard,border:`1px solid ${bl?(bl.ai?C.gold:C.sageLight):C.begeDeep}`,borderRadius:8,padding:bl?"6px 8px":"4px",cursor:"pointer",transition:"background 0.15s"}}
+                  onMouseEnter={e=>{if(!bl)e.currentTarget.style.background=C.begeDeep;}}
+                  onMouseLeave={e=>{if(!bl)e.currentTarget.style.background=C.begeCard;}}
+                >
+                  {bl&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:11,color:bl.ai?C.marromDeep:C.sageDark,lineHeight:1.4}}>{bl.text}</p>}
+                </div>
+              );})}
+            </div>
+          ))}
+        </div>
+      </div>
+      {sel&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(58,46,38,0.5)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:20}}>
+          <Card style={{width:"100%",maxWidth:360,background:C.white}}>
+            <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.marromDeep,marginBottom:16}}>Editar bloco</h3>
+            <textarea value={et} onChange={e=>setEt(e.target.value)} placeholder="O que você vai fazer nesse horário?" autoFocus style={{width:"100%",minHeight:100,border:`1.5px solid ${C.begeDeep}`,borderRadius:12,padding:14,fontSize:14,color:C.text,background:C.bege,resize:"vertical",outline:"none",lineHeight:1.6,marginBottom:16}}/>
+            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+              <Btn variant="sage" onClick={()=>{setBlocks(p=>({...p,[sel]:et.trim()?{text:et}:undefined}));setSel(null);}}>Salvar</Btn>
+              <Btn variant="ghost" onClick={()=>{setBlocks(p=>{const n={...p};delete n[sel];return n;});setSel(null);}}>Remover</Btn>
+              <Btn variant="ghost" onClick={()=>setSel(null)}>Cancelar</Btn>
+            </div>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── LIBRARY ──────────────────────────────────────────────────────────────────
+const CT=["artigo","vídeo","reflexão","podcast","livro","ferramenta"];
+const TE={artigo:"📄",vídeo:"🎬",reflexão:"💭",podcast:"🎙️",livro:"📚",ferramenta:"🛠️"};
+const DL=[
+  {id:1,title:"O Poder do Agora",author:"Eckhart Tolle",type:"livro",url:"",notes:"Presença como antídoto para o automático.",tag:"presença",saved:false},
+  {id:2,title:"Codependência Nunca Mais",author:"Melody Beattie",type:"livro",url:"",notes:"Sobre soltar o controle e cuidar de si mesma.",tag:"autoconhecimento",saved:false},
+];
+
+function LibraryPage({library,setLibrary,profile}){
+  const[sf,setSf]=useState(false);
+  const[flt,setFlt]=useState("todos");
+  const[srch,setSrch]=useState("");
+  const[ni,setNi]=useState({title:"",author:"",type:"artigo",url:"",notes:"",tag:""});
+  const[aiL,setAiL]=useState(false);
+  const[aiR,setAiR]=useState(null);
+
+  function add(){if(!ni.title.trim())return;setLibrary(p=>[...p,{...ni,id:Date.now(),saved:false}]);setNi({title:"",author:"",type:"artigo",url:"",notes:"",tag:""});setSf(false);}
+
+  async function getRecs(){
+    setAiL(true);
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,
+          system:"Recomende conteúdos PERSONALIZADOS para mulher em jornada de autoconhecimento. APENAS JSON: {\"recommendations\":[{\"title\":\"...\",\"author\":\"...\",\"type\":\"...\",\"notes\":\"...\",\"tag\":\"...\"}]}. type: artigo, vídeo, reflexão, podcast, livro ou ferramenta. 5 recomendações.",
+          messages:[{role:"user",content:`Nome:${profile?.nome||""}, Sonhos:${profile?.sonhos||""}, Obstáculos:${profile?.obstaculos||""}, Trabalho:${profile?.trabalho||""}`}]})});
+      const d=await res.json();const t=d.content?.find(b=>b.type==="text")?.text||"";
+      setAiR(JSON.parse(t.replace(/```json|```/g,"").trim()).recommendations);
+    }catch{}
+    setAiL(false);
+  }
+
+  const types=["todos",...CT];
+  const filt=library.filter(i=>{
+    const mt=flt==="todos"||i.type===flt;
+    const ms=!srch||i.title.toLowerCase().includes(srch.toLowerCase())||(i.tag||"").toLowerCase().includes(srch.toLowerCase());
+    return mt&&ms;
+  });
+
+  return(
+    <div style={{animation:"fadeUp 0.4s ease"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24,flexWrap:"wrap",gap:12}}>
+        <SecTitle sub="Curadoria personalizada para sua jornada">Biblioteca</SecTitle>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          <Btn variant="ghost" onClick={getRecs} disabled={aiL}>{aiL?"Buscando…":"✦ Recomendações IA"}</Btn>
+          <Btn variant="primary" onClick={()=>setSf(!sf)}>+ Adicionar</Btn>
+        </div>
+      </div>
+      {aiR&&aiR.length>0&&(
+        <Card style={{marginBottom:24,border:`1.5px solid ${C.sage}`,background:C.sagePale}}>
+          <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:17,color:C.marromDeep,marginBottom:14}}>✦ Selecionado especialmente para você</h3>
+          <div style={{display:"flex",flexDirection:"column",gap:10}}>
+            {aiR.map((r,i)=>(
+              <div key={i} style={{display:"flex",alignItems:"center",gap:12,background:C.begeCard,borderRadius:12,padding:"12px 16px"}}>
+                <span style={{fontSize:20}}>{TE[r.type]||"📄"}</span>
+                <div style={{flex:1}}>
+                  <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:C.text,fontWeight:500}}>{r.title}</p>
+                  {r.author&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight}}>{r.author}</p>}
+                  {r.notes&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textMid,marginTop:3}}>{r.notes}</p>}
+                </div>
+                <Btn variant="sage" onClick={()=>{setLibrary(p=>[...p,{...r,id:Date.now(),url:"",saved:false}]);setAiR(p=>p.filter(x=>x.title!==r.title));}} style={{padding:"6px 14px",fontSize:12,flexShrink:0}}>+ Salvar</Btn>
+              </div>
+            ))}
+          </div>
+          <button onClick={()=>setAiR(null)} style={{background:"none",border:"none",color:C.textLight,fontSize:13,marginTop:12,fontFamily:"'DM Sans',sans-serif"}}>Fechar</button>
+        </Card>
+      )}
+      {sf&&(
+        <Card style={{marginBottom:24,border:`1.5px solid ${C.marromLight}`}}>
+          <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.marromDeep,marginBottom:16}}>Novo Conteúdo</h3>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
+            <input value={ni.title} onChange={e=>setNi(n=>({...n,title:e.target.value}))} placeholder="Título *" style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+            <input value={ni.author} onChange={e=>setNi(n=>({...n,author:e.target.value}))} placeholder="Autor / Fonte" style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+            <select value={ni.type} onChange={e=>setNi(n=>({...n,type:e.target.value}))} style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}>
+              {CT.map(t=><option key={t} value={t}>{TE[t]} {t}</option>)}
+            </select>
+            <input value={ni.tag} onChange={e=>setNi(n=>({...n,tag:e.target.value}))} placeholder="Tag (ex: presença)" style={{padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+            <input value={ni.url} onChange={e=>setNi(n=>({...n,url:e.target.value}))} placeholder="Link (opcional)" style={{gridColumn:"1/-1",padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+            <textarea value={ni.notes} onChange={e=>setNi(n=>({...n,notes:e.target.value}))} placeholder="Por que salvou?" style={{gridColumn:"1/-1",padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none",resize:"vertical",minHeight:70}}/>
+          </div>
+          <div style={{display:"flex",gap:10}}><Btn variant="primary" onClick={add}>Salvar</Btn><Btn variant="ghost" onClick={()=>setSf(false)}>Cancelar</Btn></div>
+        </Card>
+      )}
+      <div style={{display:"flex",gap:8,marginBottom:20,flexWrap:"wrap",alignItems:"center"}}>
+        {types.map(t=>(
+          <button key={t} onClick={()=>setFlt(t)} style={{padding:"8px 16px",borderRadius:99,border:`1.5px solid ${flt===t?C.sage:C.begeDeep}`,background:flt===t?C.sage:"transparent",color:flt===t?"white":C.textMid,fontFamily:"'DM Sans',sans-serif",fontSize:13,transition:"all 0.2s"}}>
+            {t==="todos"?"Todos":`${TE[t]} ${t}`}
+          </button>
+        ))}
+        <input value={srch} onChange={e=>setSrch(e.target.value)} placeholder="Buscar…" style={{marginLeft:"auto",padding:"8px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.begeCard,fontSize:14,color:C.text,outline:"none",width:180}}/>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))",gap:16}}>
+        {filt.map(item=>(
+          <Card key={item.id} style={{padding:20}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:22}}>{TE[item.type]||"📄"}</span><Tag label={item.type} color={C.marromLight}/></div>
+              <div style={{display:"flex",gap:8}}>
+                <button onClick={()=>setLibrary(p=>p.map(i=>i.id===item.id?{...i,saved:!i.saved}:i))} style={{background:"none",border:"none",fontSize:16,color:item.saved?C.gold:C.textLight}}>★</button>
+                <button onClick={()=>setLibrary(p=>p.filter(i=>i.id!==item.id))} style={{background:"none",border:"none",fontSize:14,color:C.textLight}}>✕</button>
+              </div>
+            </div>
+            <h4 style={{fontFamily:"'Playfair Display',serif",fontSize:16,color:C.marromDeep,marginBottom:4,fontWeight:600,lineHeight:1.3}}>{item.title}</h4>
+            {item.author&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,marginBottom:8}}>{item.author}</p>}
+            {item.notes&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textMid,lineHeight:1.5,marginBottom:10}}>{item.notes}</p>}
+            {item.tag&&<Tag label={`#${item.tag}`} color={C.sage}/>}
+            {item.url&&<a href={item.url} target="_blank" rel="noreferrer" style={{display:"block",marginTop:10,fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.sage}}>Acessar →</a>}
+          </Card>
+        ))}
+        {filt.length===0&&<div style={{gridColumn:"1/-1",textAlign:"center",padding:48}}><p style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.textLight,fontStyle:"italic"}}>Nenhum conteúdo encontrado.</p></div>}
+      </div>
+    </div>
+  );
+}
+
+// ── PROFILE PAGE ─────────────────────────────────────────────────────────────
+function ProfilePage({profile,setProfile,onReset}){
+  const[editing,setEditing]=useState(false);
+  const[form,setForm]=useState(profile||{});
+  const FIELDS=[
+    {k:"nome",l:"Nome"},{k:"idade",l:"Idade"},{k:"cidade",l:"Cidade"},
+    {k:"filhos",l:"Filhos"},{k:"trabalho",l:"Profissão"},
+    {k:"sonhos",l:"Sonhos & Objetivos",big:true},
+    {k:"obstaculos",l:"O que me impede",big:true},
+    {k:"clareza",l:"O que clareza significa pra mim",big:true},
+  ];
+  function save(){setProfile(form);setEditing(false);}
+  return(
+    <div style={{animation:"fadeUp 0.4s ease",maxWidth:640}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:24}}>
+        <SecTitle sub="Suas informações e preferências">Meu Perfil</SecTitle>
+        {!editing&&<Btn variant="sage" onClick={()=>{setForm(profile||{});setEditing(true);}}>Editar perfil</Btn>}
+      </div>
+      <Card style={{marginBottom:24,background:`linear-gradient(135deg,${C.marromDeep},${C.marrom})`,padding:"32px 28px"}}>
+        <div style={{display:"flex",alignItems:"center",gap:20}}>
+          <div style={{width:64,height:64,borderRadius:"50%",background:`linear-gradient(135deg,${C.sage},${C.gold})`,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+            <span style={{fontFamily:"'Playfair Display',serif",fontSize:28,color:"white",fontWeight:700}}>{(profile?.nome||"M").charAt(0).toUpperCase()}</span>
+          </div>
+          <div>
+            <h2 style={{fontFamily:"'Playfair Display',serif",fontSize:24,color:"white",fontWeight:600}}>{profile?.nome||"Bem-vinda"}</h2>
+            {profile?.cidade&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:14,color:"rgba(255,255,255,0.55)",marginTop:4}}>{profile.cidade}</p>}
+            {profile?.trabalho&&<p style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:"rgba(255,255,255,0.4)",marginTop:2}}>{profile.trabalho}</p>}
+          </div>
+        </div>
+      </Card>
+      {editing?(
+        <Card>
+          <h3 style={{fontFamily:"'Playfair Display',serif",fontSize:18,color:C.marromDeep,marginBottom:20}}>Editar informações</h3>
+          <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            {FIELDS.map(f=>(
+              <div key={f.k}>
+                <label style={{fontFamily:"'DM Sans',sans-serif",fontSize:13,color:C.textLight,display:"block",marginBottom:6}}>{f.l}</label>
+                {f.big
+                  ?<textarea value={form[f.k]||""} onChange={e=>setForm(p=>({...p,[f.k]:e.target.value}))} style={{width:"100%",padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none",resize:"vertical",minHeight:80,lineHeight:1.6}}/>
+                  :<input value={form[f.k]||""} onChange={e=>setForm(p=>({...p,[f.k]:e.target.value}))} style={{width:"100%",padding:"12px 16px",borderRadius:12,border:`1px solid ${C.begeDeep}`,background:C.bege,fontSize:14,color:C.text,outline:"none"}}/>
+                }
+              </div>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:10,marginTop:24}}><Btn variant="primary" onClick={save}>Salvar</Btn><Btn variant="ghost" onClick={()=>setEditing(false)}>Cancelar</Btn></div>
+        </Card>
+      ):(
+        <div style={{display:"flex",flexDirection:"column",gap:14}}>
+          {FIELDS.filter(f=>profile?.[f.k]).map(f=>(
+            <Card key={f.k} style={{padding:"16px 20px"}}>
+              <p style={{fontFamily:"'DM Sans',sans-serif",fontSize:12,color:C.textLight,marginBottom:6,textTransform:"uppercase",letterSpacing:"0.08em"}}>{f.l}</p>
+              <p style={{fontFamily:f.big?"'Playfair Display',serif":"'DM Sans',sans-serif",fontSize:f.big?16:15,color:C.text,lineHeight:1.6,fontStyle:f.big?"italic":"normal"}}>{profile[f.k]}</p>
+            </Card>
+          ))}
+          <button onClick={()=>{if(window.confirm("Tem certeza? Isso apagará todos os seus dados e você fará o cadastro novamente."))onReset();}} style={{background:"none",border:"none",color:C.textLight,fontFamily:"'DM Sans',sans-serif",fontSize:13,marginTop:8,textDecoration:"underline",cursor:"pointer"}}>
+            Recomeçar do zero
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── APP ROOT ──────────────────────────────────────────────────────────────────
+function App(){
+  const[profile,setProfile]=useLS("mc-profile",null);
+  const[active,setActive]=useLS("mc-page","home");
+  const[tasks,setTasks]=useLS(`tasks-${todayStr()}`,null);
+  const[doneTasks,setDoneTasks]=useLS(`done-${todayStr()}`,[]);
+  const[mood,setMood]=useLS(`mood-${todayStr()}`,null);
+  const[habits,setHabits]=useLS("habits",DH);
+  const[goals,setGoals]=useLS("goals",[]);
+  const[library,setLibrary]=useLS("library",DL);
+  const[streak,setStreak]=useLS("streak",1);
+  const[lastDay,setLastDay]=useLS("lastDay","");
+  const[mob,setMob]=useState(false);
+  const[mobOpen,setMobOpen]=useState(false);
+
+  useEffect(()=>{
+    const td=todayStr();
+    if(lastDay&&lastDay!==td){const y=new Date();y.setDate(y.getDate()-1);setStreak(lastDay===y.toISOString().split("T")[0]?streak+1:1);}
+    if(lastDay!==td)setLastDay(td);
+    const onR=()=>setMob(window.innerWidth<768);
+    onR();window.addEventListener("resize",onR);return()=>window.removeEventListener("resize",onR);
+  },[]);
+
+  if(!profile) return <Onboarding onComplete={d=>setProfile(d)}/>;
+
+  const pages={
+    home:<HomePage profile={profile} streak={streak} habits={habits} goals={goals} tasks={tasks} doneTasks={doneTasks} setActive={setActive}/>,
+    tasks:<TasksPage profile={profile} tasks={tasks} setTasks={setTasks} doneTasks={doneTasks} setDoneTasks={setDoneTasks} mood={mood} setMood={setMood}/>,
+    habits:<HabitsPage habits={habits} setHabits={setHabits}/>,
+    goals:<GoalsPage goals={goals} setGoals={setGoals} profile={profile}/>,
+    planner:<PlannerPage profile={profile}/>,
+    library:<LibraryPage library={library} setLibrary={setLibrary} profile={profile}/>,
+    profile:<ProfilePage profile={profile} setProfile={setProfile} onReset={()=>{localStorage.clear();window.location.reload();}}/>,
+  };
+
+  return(
+    <div style={{display:"flex",minHeight:"100vh",background:C.bege,fontFamily:"'DM Sans',sans-serif"}}>
+      {mob?(
+        <>
+          <Sidebar active={active} setActive={setActive} streak={streak} profile={profile} mobile={true} mobileOpen={mobOpen} setMobileOpen={setMobOpen}/>
+          <div style={{flex:1,display:"flex",flexDirection:"column"}}>
+            <div style={{background:C.marromDeep,padding:"14px 20px",display:"flex",alignItems:"center",gap:14,position:"sticky",top:0,zIndex:100}}>
+              <button onClick={()=>setMobOpen(true)} style={{background:"none",border:"none",color:"white",fontSize:22,lineHeight:1}}>☰</button>
+              <div style={{width:28,height:28,borderRadius:"50%",background:`linear-gradient(135deg,${C.sage},${C.gold})`,display:"flex",alignItems:"center",justifyContent:"center"}}>
+                <span style={{fontSize:13}}>✦</span>
+              </div>
+              <span style={{fontFamily:"'Playfair Display',serif",fontSize:16,color:"white",fontWeight:600}}>Método Clareza</span>
+            </div>
+            <main style={{flex:1,padding:"24px 20px",overflowY:"auto"}}>{pages[active]||pages.home}</main>
+          </div>
+        </>
+      ):(
+        <>
+          <Sidebar active={active} setActive={setActive} streak={streak} profile={profile} mobile={false}/>
+          <main style={{flex:1,padding:"40px 48px",overflowY:"auto"}}>{pages[active]||pages.home}</main>
+        </>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
